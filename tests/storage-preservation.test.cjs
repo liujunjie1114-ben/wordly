@@ -73,7 +73,9 @@ function app(initial) {
   const names = ['uid','validCalendarDay','safeReviewNumber','normalizeReview','normalizeMemory','normalizeVocabPractice','normalizeListening','normalizeReading','normalizeSpeakingBank','normalizeSpeakingMaterial','normalizeSpeakingMaterials','normalizeSpeakingMaterialDraft','normalizeStudy','normalizeDb','load','save','seed807','seedFirstDictation','migrateReview'];
   context.WordlyWordTasks=require('../assets/word-tasks.js');
   context.WordlySpeakingStructure=require('../assets/speaking-structure.js');
+  context.WordlySpeakingMethods=require('../assets/speaking-methods.js');
   names.push('saveSpeakingStructures');
+  names.push('saveSpeakingMethods');
   context.WordlySpeakingVocab=require('../assets/speaking-vocab.js');
   names.push('saveSpeakingVocabState');
   context.WordlyWritingCoach=require('../assets/writing-coach.js');
@@ -512,4 +514,22 @@ test('a stale tab saving other work preserves structure practice written by anot
  const q=a.makeBank([{question:'Do you like music?',topic:'Music'}])[0];let state=a.saveDraft({},q.id,{draft:'New answer in another tab'},20);state=a.submit(state,q.id,{id:'other-tab-answer',at:21,status:'practised'});
  site.run(`const other=JSON.parse(localStorage.getItem(KEY));other.speaking.structures=${JSON.stringify(state)};localStorage.setItem(KEY,JSON.stringify(other));`);
  assert.equal(site.run('save();'),true);assert.equal(site.saved().speaking.structures.progress[q.id].firstAnswer,'New answer in another tab');
+});
+
+test('guided methods preserve prior learning through import, drafts, retests, backup and restore',async()=>{
+ const site=app(fixture()),engine=require('../assets/speaking-methods.js');
+ let s=engine.importPack({}, {schema:'wordly-speaking-methods',version:1,lessons:[{id:'personal-test',part:2,title:'我的练习',method:['列关键词'],questions:['Describe a useful object.'],stems:[]}]});
+ s=engine.patch(s,'personal-test',{firstAnswer:'First answer',question:'Describe a useful object.'},10);s=engine.submit(s,'personal-test','first',[],11);
+ assert.equal(site.run(`saveSpeakingMethods(${JSON.stringify(s)})`),true);
+ site.run('db=load();downloadBackup(db);');const backup=JSON.parse(await site.downloads[0].text());assert.equal(backup.speaking.methods.progress['personal-test'].attempts[0].snapshot.firstAnswer,'First answer');
+ const restored=app(fixture());assert.equal(restored.run(`restoreLearningBackup(${JSON.stringify(backup)})`),true);assert.deepEqual(restored.saved().speaking.methods,site.saved().speaking.methods);
+ const before=fixture(),saved=site.saved();for(const k of ['words','logs','mistakes','daily','reading','memoryTyping','review'])assert.deepEqual(saved[k],JSON.parse(site.run('JSON.stringify(normalizeDb('+JSON.stringify(before)+'))'))[k]);
+ for(const k of ['drafts','logs','bank'])assert.deepEqual(saved.speaking[k],JSON.parse(site.run('JSON.stringify(normalizeDb('+JSON.stringify(before)+'))')).speaking[k]);
+ const draft=engine.patch(s,'personal-test',{reAnswer:'unsaved draft'},20),blocked=app(fixture());blocked.run('localStorage.setItem=()=>{throw Error("quota")};');assert.equal(blocked.run(`saveSpeakingMethods(${JSON.stringify(draft)})`),false);assert.equal(blocked.run('db.speaking.methods.progress["personal-test"]'),undefined);
+});
+test('guided methods preserve independent tabs and block writes after corrupt storage',()=>{
+ const site=app(fixture()),e=require('../assets/speaking-methods.js');const stale=e.patch({},'method-p1-wh',{keywords:'left note'},10);
+ const other=e.patch({},'method-p1-wh',{problems:'other tab'},11);site.run('localStorage.setItem(KEY,JSON.stringify({...db,speaking:{...db.speaking,methods:'+JSON.stringify(other)+'}}));');assert.equal(site.run('saveSpeakingMethods('+JSON.stringify(stale)+')'),true);
+ const out=site.saved().speaking.methods.progress['method-p1-wh'].draft;assert.equal(out.keywords.value,'left note');assert.equal(out.problems.value,'other tab');
+ site.run('localStorage.setItem(KEY,"broken json");db=load();');assert.equal(site.run('saveSpeakingMethods('+JSON.stringify(stale)+')'),false);
 });
