@@ -17,7 +17,7 @@ test('strict spelling records cannot pass through self assessment, old tasks sti
 });
 test('public supplement appends tasks without rewriting existing assignments or learner state',()=>{
  const source=fs.readFileSync(path.join(__dirname,'../assets/p1-spelling.js'),'utf8');const old={id:'existing-task',items:[]},window={WordlyTeacherTasks:[old]};vm.runInNewContext(source,{window,globalThis:window});assert.equal(window.WordlyTeacherTasks[0],old);assert.equal(window.WordlyTeacherTasks.length,17);assert.equal(window.localStorage,undefined);
- const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');assert.ok(html.includes('p1-spelling.js?v='));assert.ok(html.includes('getEntries:()=>window.WordlyP1Spelling.library(db.knowledge.entries)'));
+ const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');assert.ok(html.includes('p1-spelling.js?v='));assert.ok(html.includes('getEntries:()=>window.WordlyDec29Words.library(window.WordlyP1Spelling.library(db.knowledge.entries)'));
 });
 
 test('all 160 P1 answers have local audio and manifest hashes match',()=>{
