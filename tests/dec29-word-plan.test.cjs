@@ -49,3 +49,27 @@ test('a capped retest appends to attempted sprint words without overwriting firs
  s=plan.recordResult(s,review,key,{entered:'word0',correct:true,judgement:'auto',at:time('18')},[source,legacy],core.record);
  assert.equal(s.tasks[source.id].items.e0.first.entered,'first answer');assert.equal(s.tasks[source.id].items.e0.latest.correct,true);assert.equal(s.tasks[source.id].items.e0.attempts,2);assert.equal(s.tasks[source.id].items.e1,undefined);assert.equal(JSON.stringify(s.tasks.legacy),before);
 });
+
+test('reading uses short contextual assessments with fresh claims for missed answers',()=>{
+ const reading=built.tasks.filter(t=>t.subject==='reading');
+ assert.deepEqual(reading.map(t=>t.questions.length),[3,3,3,3,3,3,3,3,3,3,3,2]);
+ assert.ok(reading.every(t=>new Set(t.questions.map(q=>q.key)).size===t.questions.length));
+ const task=reading[0],word=task.items[0],question=task.questions[0];
+ let state=core.record({},task,word.key,{entered:'旧答案',correct:true,judgement:'self',at:1});
+ assert.equal(core.summary(task,state,[]).correct,0);
+ assert.equal(core.summary(task,state,[]).missing,0);
+ assert.equal(core.questionRows(task,state,'wrong').length,0);
+ const first=question.claim+' · 拿不准';
+ state=core.record(state,task,question.key,{entered:first,correct:false,judgement:'auto',at:2});
+ assert.equal(core.questionRows(task,state,'wrong')[0].claim,question.retry.claim);
+ for(const q of core.questionRows(task,state,'remaining')){
+  state=core.record(state,task,q.key,{entered:q.claim+' · 正确选项',correct:true,judgement:'auto',at:3});
+ }
+ assert.equal(core.summary(task,state,[]).complete,true);
+ assert.equal(core.questionRows(task,state,'wrong').length,0);
+ assert.equal(core.questionRows(task,state,'all')[0].lastVariant.claim,question.retry.claim);
+ assert.equal(state.tasks[task.id].items[question.key].first.entered,first);
+ assert.equal(state.tasks[task.id].items[word.key].first.entered,'旧答案');
+ assert.deepEqual(core.normalizeState(JSON.parse(JSON.stringify(state))),state);
+ assert.equal(plan.reviewTask('2026-12-18',[task],state,[]).items.length,0);
+});
